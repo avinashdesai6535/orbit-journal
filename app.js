@@ -61,10 +61,11 @@ new MutationObserver(() => { if (UI.modals === 0) schedule(); }).observe($("#mod
 function updateSync() {
   if (!S.db) return setSync("err", "Not connected");
   const n = S.data.trades.length;
-  setSync("ok", S.loaded.trades ? `Saved on this device, ${n} trade${n === 1 ? "" : "s"}` : "Loading");
+  setSync("ok", S.loaded.trades ? `${window.__ORBIT_CLOUD ? "Synced to your account" : "Saved on this device"}, ${n} trade${n === 1 ? "" : "s"}` : "Loading");
 }
 
 async function init() {
+  if (window.__ORBIT_CLOUD) { const so = $("#signout"); if (so) { so.hidden = false; so.onclick = () => window.__orbitSignOut(); } }
   go();
   let db = null;
   try { db = window.claude ? await window.claude.use("db") : null; } catch { db = null; }
