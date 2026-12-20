@@ -22,8 +22,9 @@
     if (!overlay) {
       var st = el("style"); st.textContent = css; document.head.append(st);
       var mode = "in";
-      var em = el("input", { type: "email", placeholder: "Email", autocomplete: "email" });
-      var pw = el("input", { type: "password", placeholder: "Password (min 6 characters)", autocomplete: "current-password" });
+      var em = el("input", { type: "email", placeholder: "Email", autocomplete: "email", autocapitalize: "none", spellcheck: false }); em.setAttribute("autocorrect", "off");
+      var pw = el("input", { type: "password", placeholder: "Password (min 6 characters)", autocomplete: "current-password", autocapitalize: "none", spellcheck: false }); pw.setAttribute("autocorrect", "off");
+      var sh = el("a", { textContent: "Show password" }); sh.style.cssText = "display:block;text-align:right;font-size:12.5px;color:#e8c26a;cursor:pointer;margin:-4px 0 10px;text-decoration:underline"; sh.onclick = function () { pw.type = pw.type === "password" ? "text" : "password"; sh.textContent = pw.type === "password" ? "Show password" : "Hide password"; };
       var err = el("div", { className: "e" });
       var go = el("button", { className: "go", textContent: "Sign in" });
       var sw = el("a", { textContent: "Create account" });
@@ -34,12 +35,12 @@
         return /invalid-credential|wrong-password|user-not-found/.test(c) ? "Email or password is wrong." : /email-already/.test(c) ? "This email already has an account. Use Sign in." : /weak-password/.test(c) ? "Password needs at least 6 characters." : /invalid-email/.test(c) ? "Enter a valid email." : /network/.test(c) ? "No internet connection." : /popup|cancel/.test(c) ? "Sign-in window was closed." : /unauthorized-domain/.test(c) ? "This site address is not allowed in Firebase yet (Authorized domains)." : /operation-not-allowed/.test(c) ? "This sign-in method is not enabled in Firebase." : /too-many/.test(c) ? "Too many attempts. Wait a few minutes." : "Could not sign in: " + (c || (e && e.message) || "unknown error");
       };
       var run = async function (f) { err.textContent = ""; try { await f(); } catch (e) { err.textContent = msg(e); } };
-      go.onclick = function () { run(function () { return mode === "in" ? api.signIn(em.value.trim(), pw.value) : api.signUp(em.value.trim(), pw.value); }); };
+      go.onclick = function () { run(function () { return mode === "in" ? api.signIn(em.value.trim().toLowerCase(), pw.value) : api.signUp(em.value.trim().toLowerCase(), pw.value); }); };
       pw.onkeydown = function (e) { if (e.key === "Enter") go.onclick(); };
       g.onclick = function () { run(api.google); };
       fg.onclick = function () { run(async function () { if (!em.value.trim()) throw { code: "auth/invalid-email" }; await api.reset(em.value.trim()); err.style.color = "#8fe0a8"; err.textContent = "Password reset email sent."; }); };
       sw.onclick = function () { mode = mode === "in" ? "up" : "in"; go.textContent = mode === "in" ? "Sign in" : "Create account"; sw.textContent = mode === "in" ? "Create account" : "I already have an account"; pw.autocomplete = mode === "in" ? "current-password" : "new-password"; err.textContent = ""; };
-      overlay = el("div", { id: "lg" }, [el("div", { className: "c" }, [el("img", { src: "logo.jpg", alt: "" }), el("h1", { textContent: "ORBIT" }), el("p", { textContent: "Sign in to see your journal on any device" }), em, pw, err, go, g, el("hr"), el("div", { className: "m" }, [sw, document.createTextNode("  ·  "), fg])])]);
+      overlay = el("div", { id: "lg" }, [el("div", { className: "c" }, [el("img", { src: "logo.jpg", alt: "" }), el("h1", { textContent: "ORBIT" }), el("p", { textContent: "Sign in to see your journal on any device" }), em, pw, sh, err, go, g, el("hr"), el("div", { className: "m" }, [sw, document.createTextNode("  ·  "), fg])])]);
     }
     if (!overlay.isConnected) document.body.append(overlay);
   }
@@ -55,8 +56,18 @@
     catch (e) { fs = FS.getFirestore(app); }
     fb = { auth: auth, fs: fs, FS: FS, AU: AU };
     authApi = {
-      signIn: function (e, p) { return AU.signInWithEmailAndPassword(auth, e, p); },
-      signUp: function (e, p) { return AU.createUserWithEmailAndPassword(auth, e, p); },
+      // Phone keyboards often add a trailing space to a typed word. Sign-in tries the trimmed password first, then with one trailing space (old accounts made on a phone).
+      signIn: function (e, p) {
+        var t = p.trim();
+        return AU.signInWithEmailAndPassword(auth, e, t).catch(function (err) {
+          if (err && /invalid-credential|wrong-password/.test(err.code || "")) {
+            var alts = [t + " ", p].filter(function (x, i, a) { return x !== t && a.indexOf(x) === i; });
+            return alts.reduce(function (pr, alt) { return pr.catch(function () { return AU.signInWithEmailAndPassword(auth, e, alt); }); }, Promise.reject(err)).catch(function () { throw err; });
+          }
+          throw err;
+        });
+      },
+      signUp: function (e, p) { return AU.createUserWithEmailAndPassword(auth, e, p.trim()); },
       google: function () { return AU.signInWithPopup(auth, new AU.GoogleAuthProvider()); },
       reset: function (e) { return AU.sendPasswordResetEmail(auth, e); },
       out: function () { return AU.signOut(auth); }
