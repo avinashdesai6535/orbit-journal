@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#070f1a">
+<title>Project ORBIT</title>
+<meta name="robots" content="noindex"><meta name="claude:search" content="Project ORBIT is a trading journal and strategy research workspace for intraday gold trading. You log trades by typing them or by uploading platform screenshots, and the page works out R-multiples, drawdown, win-rate confidence and session or setup statistics. It has a dark navy and gold terminal look with charts, a risk calculator, research, backtest, news and daily-note trackers, and Excel export.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=JetBrains+Mono:wght@400;600&family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="i-dash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></symbol><symbol id="i-journal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/><path d="M9 8h6"/></symbol><symbol id="i-review" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol><symbol id="i-import" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></symbol><symbol id="i-pretrade" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/></symbol><symbol id="i-analytics" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M22 20H2"/></symbol><symbol id="i-reports" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5"/><path d="M9 13h7M9 17h7"/></symbol><symbol id="i-goals" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol><symbol id="i-research" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6"/><path d="M10 3v6L4 19a1.5 1.5 0 0 0 1.3 2h13.4A1.5 1.5 0 0 0 20 19l-6-10V3"/></symbol><symbol id="i-backtests" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/><path d="M12 8v4l3 2"/></symbol><symbol id="i-setups" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></symbol><symbol id="i-daily" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></symbol><symbol id="i-news" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></symbol><symbol id="i-mentor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/></symbol><symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.5-2-3.5-2.3 1a7.5 7.5 0 0 0-1.7-1L15 3h-4l-.4 3a7.5 7.5 0 0 0-1.7 1l-2.3-1-2 3.5L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.5 2 3.5 2.3-1a7.5 7.5 0 0 0 1.7 1l.4 3h4l.4-3a7.5 7.5 0 0 0 1.7-1l2.3 1 2-3.5z"/></symbol><symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></symbol><symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M4 12h16M4 17h16"/></symbol><symbol id="i-more" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol><symbol id="i-close" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6 6 18"/></symbol></defs></svg>
+<div class="app">
+  <header class="mbar">
+    <a class="brand sm" href="#dashboard" aria-label="Project ORBIT dashboard"><img src="logo.jpg" alt="" width="34" height="34"><span><b>ORBIT</b></span></a>
+    <div class="sync" id="sync"><span class="dot"></span><span id="sync-t">Connecting</span></div>
+  </header>
+  <div class="drawer-scrim" id="scrim"></div>
+  <aside class="side" id="side" aria-label="Main navigation">
+    <a class="brand" href="#dashboard" aria-label="Project ORBIT dashboard">
+      <img src="logo.jpg" alt="The Wicks To Wins" width="46" height="46">
+      <span><b>ORBIT</b><small>The Wicks To Wins</small></span>
+    </a>
+    <nav class="nav" id="nav">
+      <p class="nav-h">Trade</p>
+      <a href="#dashboard" data-r="dashboard"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg><span>Dashboard</span></a>
+      <a href="#journal" data-r="journal"><svg class="ic" aria-hidden="true"><use href="#i-journal"/></svg><span>Journal</span></a>
+      <a href="#review" data-r="review"><svg class="ic" aria-hidden="true"><use href="#i-review"/></svg><span>Review queue</span> <span class="badge" id="nav-review-n" hidden></span></a>
+      <a href="#import" data-r="import"><svg class="ic" aria-hidden="true"><use href="#i-import"/></svg><span>Import trades</span></a>
+      <p class="nav-h">Plan</p>
+      <a href="#pretrade" data-r="pretrade"><svg class="ic" aria-hidden="true"><use href="#i-pretrade"/></svg><span>Pre-trade</span></a>
+      <a href="#daily" data-r="daily"><svg class="ic" aria-hidden="true"><use href="#i-daily"/></svg><span>Daily notes</span></a>
+      <a href="#news" data-r="news"><svg class="ic" aria-hidden="true"><use href="#i-news"/></svg><span>News tracker</span></a>
+      <p class="nav-h">Insights</p>
+      <a href="#analytics" data-r="analytics"><svg class="ic" aria-hidden="true"><use href="#i-analytics"/></svg><span>Analytics</span></a>
+      <a href="#reports" data-r="reports"><svg class="ic" aria-hidden="true"><use href="#i-reports"/></svg><span>Reports</span></a>
+      <a href="#goals" data-r="goals"><svg class="ic" aria-hidden="true"><use href="#i-goals"/></svg><span>Goals</span></a>
+      <p class="nav-h">Research</p>
+      <a href="#research" data-r="research"><svg class="ic" aria-hidden="true"><use href="#i-research"/></svg><span>Strategy research</span></a>
+      <a href="#backtests" data-r="backtests"><svg class="ic" aria-hidden="true"><use href="#i-backtests"/></svg><span>Backtests</span></a>
+      <a href="#setups" data-r="setups"><svg class="ic" aria-hidden="true"><use href="#i-setups"/></svg><span>Setup library</span></a>
+      <p class="nav-h">Share and system</p>
+      <a href="#mentor" data-r="mentor"><svg class="ic" aria-hidden="true"><use href="#i-mentor"/></svg><span>Mentor view</span></a>
+      <a href="#settings" data-r="settings"><svg class="ic" aria-hidden="true"><use href="#i-settings"/></svg><span>Settings and export</span></a>
+    </nav>
+    <div class="side-foot"><div class="sync" id="sync2"><span class="dot"></span><span id="sync-t2">Connecting</span></div></div>
+  </aside>
+  <main class="main">
+    <header class="top">
+      <div>
+        <h1 id="page-title">Dashboard</h1>
+        <p id="page-sub"></p>
+      </div>
+      <div class="top-actions" id="top-actions"></div>
+    </header>
+    <div id="banners"></div>
+    <div id="view" tabindex="-1"></div>
+    <footer class="foot">Project ORBIT. Research and journaling tool. Statistics describe past trades and are not advice or a promise of results.</footer>
+  </main>
+  <nav class="tabbar" aria-label="Quick navigation">
+    <a href="#dashboard" data-r="dashboard"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg><span>Home</span></a>
+    <a href="#journal" data-r="journal"><svg class="ic" aria-hidden="true"><use href="#i-journal"/></svg><span>Journal</span></a>
+    <button type="button" class="fab" id="fab" aria-label="Add trade"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg></button>
+    <a href="#review" data-r="review"><svg class="ic" aria-hidden="true"><use href="#i-review"/></svg><span>Review</span></a>
+    <button type="button" id="more"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg><span>More</span></button>
+  </nav>
+</div>
+<div id="modal-root"></div>
+<div id="toasts" aria-live="polite"></div>
+<script src="standalone.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
