@@ -8,10 +8,12 @@ import { LiveFeed } from "./live.js";
 import { createLabChart } from "./chart.js";
 import { fmtTime, fmtIso, TZ_LABEL, SESSION_LABEL } from "./util.js";
 import { KIND_LABEL } from "./engine.js";
+import { REAL, fetchHistory, parseTrade } from "./realdata.js";
+import { explain } from "./explain.js";
 
 const BASE = new URL("./", import.meta.url);
 const PREF_KEY = "orbit.lab.prefs.v1", JOURNAL_KEY = "orbit.lab.journal.v1";
-const TFS = [["1M", 60], ["5M", 300], ["15M", 900], ["1H", 3600]];
+const TFS = [["1M", 60], ["5M", 300], ["15M", 900], ["1H", 3600], ["4H", 14400]];
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage blocked: fine */ } }
@@ -31,15 +33,15 @@ function loadAssets() {
 
 export async function mount(root) {
   const lib = await loadAssets();
-  const prefs = Object.assign({ tz: CFG.tz, theme: CFG.theme, tf: 300, speed: 5, params: { swingLen: CFG.swingLen, dispAtr: CFG.disp.atrMult, fvgMin: CFG.fvg.minAtr, entryAt: CFG.setup.entryAt, minRr: CFG.setup.minRr }, liveUrl: "", layers: {} }, store.get(PREF_KEY, {}));
+  const prefs = Object.assign({ tz: CFG.tz, theme: CFG.theme, tf: 300, speed: 5, params: { swingLen: CFG.swingLen, dispAtr: CFG.disp.atrMult, fvgMin: CFG.fvg.minAtr, entryAt: CFG.setup.entryAt, minRr: CFG.setup.minRr }, liveUrl: "", layers: {}, mode: "simple", hist: "5m", panel: true }, store.get(PREF_KEY, {}));
   const layers = {}; for (const [k, v] of Object.entries(CFG.layers)) layers[k] = { label: v.label, on: prefs.layers[k] ? prefs.layers[k].on : v.on, color: prefs.layers[k] ? prefs.layers[k].color : v.color };
-  const savePrefs = () => store.set(PREF_KEY, { tz: prefs.tz, theme: prefs.theme, tf: prefs.tf, speed: prefs.speed, params: prefs.params, liveUrl: prefs.liveUrl, layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, { on: v.on, color: v.color }])) });
+  const savePrefs = () => store.set(PREF_KEY, { tz: prefs.tz, theme: prefs.theme, tf: prefs.tf, speed: prefs.speed, params: prefs.params, liveUrl: prefs.liveUrl, mode: prefs.mode, hist: prefs.hist, panel: prefs.panel, layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, { on: v.on, color: v.color }])) });
 
   const engCfg = () => ({ swingLen: +prefs.params.swingLen, disp: { atrMult: +prefs.params.dispAtr }, fvg: { minAtr: +prefs.params.fvgMin }, setup: { entryAt: +prefs.params.entryAt, minRr: +prefs.params.minRr } });
   const psig = () => `sw${prefs.params.swingLen}|d${prefs.params.dispAtr}|f${prefs.params.fvgMin}|e${prefs.params.entryAt}|r${prefs.params.minRr}`;
 
   // ---------------------------------------------------------------- state
-  const S = { src: "sim", mode: "live", dead: false, sim: null, simTimer: null, queue: [], budget: 0, live: null, replay: null, csvInfo: null, lastPanel: 0, lastJ: 0, dirtyJ: false, announce: 0 };
+  const S = { src: "real", mode: "live", dead: false, sim: null, simTimer: null, queue: [], budget: 0, live: null, replay: null, csvInfo: null, lastPanel: 0, lastJ: 0, dirtyJ: false, announce: 0 };
   let pipe = createPipeline({ cfg: engCfg(), tf: prefs.tf, baseSec: 60 });
   let chart = null;
   const journal = new Map(); for (const r of store.get(JOURNAL_KEY, [])) journal.set(r.key, r);
@@ -50,7 +52,7 @@ export async function mount(root) {
   const mk = (name, node) => (el[name] = node);
 
   const srcSel = mk("src", h("select", { id: "lab-src", "aria-label": "Data source", onchange: () => switchSource(srcSel.value) },
-    h("option", { value: "sim" }, "Simulation (not real data)"), h("option", { value: "csv" }, "My MT5 file (CSV)"), h("option", { value: "live" }, "Live feed (proxy)")));
+    h("option", { value: "real" }, "Real gold (free, PAXG)"), h("option", { value: "sim" }, "Simulation (not real data)"), h("option", { value: "csv" }, "My MT5 file (CSV)"), h("option", { value: "live" }, "Live feed (proxy)")));
   const badge = mk("badge", h("span", { class: "lab-badge sim", role: "status" }, "SIMULATION"));
   const conn = mk("conn", h("span", { class: "lab-conn", "aria-live": "polite" }, h("i", { class: "lab-dot" }), h("span", {}, "")));
   const tfBtns = TFS.map(([n, s]) => h("button", { type: "button", class: "chip", "data-tf": s, "aria-pressed": "false", onclick: () => setTF(s) }, n));
@@ -61,10 +63,18 @@ export async function mount(root) {
   const fitBtn = h("button", { type: "button", class: "btn sm", onclick: () => chart.showLast(120) }, "Last 120");
   const fitAll = h("button", { type: "button", class: "btn sm", onclick: () => chart.fit() }, "Fit all");
 
+  const modeBtn = h("button", { type: "button", class: "chip", onclick: () => { prefs.mode = prefs.mode === "simple" ? "full" : "simple"; applyMode(); savePrefs(); } }, "");
+  const fullBtn = h("button", { type: "button", class: "chip", onclick: () => toggleFull() }, "Full screen");
+  const panelBtn = h("button", { type: "button", class: "chip", onclick: () => { prefs.panel = !prefs.panel; applyMode(); savePrefs(); } }, "Panel");
+  const howto = h("div", { class: "lab-howto" }, "");
   const legend = mk("legend", h("div", { class: "lab-legend", "aria-hidden": "true" }, ""));
   const chartHost = h("div", { class: "lab-chart", role: "img", "aria-label": "Live XAUUSD candlestick chart with automatically detected market structure. The same information is listed in the panel and journal as text." });
-  const chartWrap = h("div", { class: "lab-chartwrap" }, legend, chartHost);
+  const ctool = h("div", { class: "lab-ctool" },
+    h("div", { class: "lab-grp", role: "group", "aria-label": "Timeframe" }, tfBtns), h("span", { class: "lab-sep" }),
+    modeBtn, fitBtn, fitAll, panelBtn, fullBtn);
+  const chartWrap = h("div", { class: "lab-chartwrap" }, ctool, h("div", { class: "lab-cbody" }, legend, chartHost), howto);
   const live = mk("live", h("dl", { class: "lab-kv" }));
+  const explainBox = h("dl", { class: "lab-kv lab-ex" });
   const announceBox = h("div", { class: "sr-only", "aria-live": "polite", id: "lab-announce" });
 
   // layer toggles
@@ -93,6 +103,12 @@ export async function mount(root) {
       h("button", { type: "button", class: "btn sm", onclick: () => replayStep(1) }, "+1 candle"),
       h("button", { type: "button", class: "btn sm", onclick: () => replayStep(0) }, "+1 on this timeframe"), rpSpeed), rpPos, rpInfo);
   const replayBtn = h("button", { type: "button", class: "btn sm", onclick: () => (S.replay ? replayExit() : replayEnter()) }, "Replay mode");
+  const histSel = h("select", { id: "lab-hist", "aria-label": "History length", onchange: () => { prefs.hist = histSel.value; savePrefs(); startReal(); } },
+    h("option", { value: "5m" }, "5M candles, about 30 days (5M, 15M, 1H, 4H)"), h("option", { value: "1m" }, "1M candles, about 7 days (1M, 5M, 15M, 1H)"));
+  histSel.value = prefs.hist;
+  const realBox = h("div", { class: "lab-liveb", id: "lab-realctl" },
+    h("div", { class: "field" }, h("label", { for: "lab-hist" }, "History"), histSel),
+    h("button", { type: "button", class: "btn sm gold", onclick: () => startReal() }, "Reload real data"));
   const csvIn = h("input", { type: "file", accept: ".csv,.txt,.tsv", class: "sr-only", id: "lab-file", onchange: () => { if (csvIn.files[0]) loadCsv(csvIn.files[0]); csvIn.value = ""; } });
   const simBox = h("div", { class: "lab-row", id: "lab-simctl" },
     h("label", { class: "lab-inl" }, "Speed", h("select", { id: "lab-speed", "aria-label": "Simulation speed", onchange: () => { prefs.speed = +speedSel.value; savePrefs(); } },
@@ -130,13 +146,13 @@ export async function mount(root) {
   const view = h("div", { class: "lab", "data-theme": prefs.theme },
     h("div", { class: "lab-bar" },
       h("div", { class: "lab-grp" }, h("label", { class: "lab-inl", for: "lab-src" }, "Data"), srcSel, badge, conn),
-      h("div", { class: "lab-grp", role: "group", "aria-label": "Timeframe" }, tfBtns),
-      h("div", { class: "lab-grp" }, h("label", { class: "lab-inl" }, "Time", tzSel), fitBtn, fitAll, replayBtn, themeBtn)),
+      h("div", { class: "lab-grp" }, h("label", { class: "lab-inl" }, "Time", tzSel), replayBtn, themeBtn)),
     h("div", { class: "lab-main" },
       chartWrap,
       h("aside", { class: "lab-side" },
+        h("section", { class: "card lab-card" }, h("h3", {}, "Chart kya keh raha hai"), explainBox, h("p", { class: "lab-hint" }, "Rule-based reading of the chart, not a prediction or advice.")),
         h("section", { class: "card lab-card" }, h("h3", {}, "Live panel"), live),
-        h("section", { class: "card lab-card" }, h("h3", {}, "Data source"), simBox, csvBox, liveBox, h("div", { class: "lab-note", id: "lab-srcnote" }, "")),
+        h("section", { class: "card lab-card" }, h("h3", {}, "Data source"), realBox, simBox, csvBox, liveBox, h("div", { class: "lab-note", id: "lab-srcnote" }, "")),
         h("section", { class: "card lab-card" }, h("h3", {}, "Replay"), h("p", { class: "lab-hint" }, "Replay the loaded candles one by one to check every label step by step."), rpBox),
         h("details", { class: "card lab-card", open: window.innerWidth > 900 }, h("summary", {}, "Concepts: on/off and colour"), layerBox),
         h("details", { class: "card lab-card" }, h("summary", {}, "Detection parameters"), paramBox))),
@@ -153,7 +169,7 @@ export async function mount(root) {
 
   // ---------------------------------------------------------------- chart
   chart = createLabChart(chartHost, {
-    lib, getEngine: () => pipe.engine, getLayers: () => layers, getTz: () => prefs.tz,
+    lib, getEngine: () => pipe.engine, getLayers: () => layers, getTz: () => prefs.tz, getMode: () => prefs.mode,
     onCrosshair: (p, series) => {
       const d = p && p.seriesData && p.seriesData.get(series);
       if (!d || !p.time) { legend.textContent = ""; return; }
@@ -168,11 +184,12 @@ export async function mount(root) {
     conn.className = "lab-conn " + kind; conn.lastChild.textContent = text;
   }
   function setBadge() {
-    const m = { sim: ["SIMULATION", "sim"], csv: ["YOUR MT5 FILE", "real"], live: ["LIVE FEED", "real"] }[S.src];
+    const m = { real: ["REAL · PAXG ≈ GOLD", "real"], sim: ["SIMULATION", "sim"], csv: ["YOUR MT5 FILE", "real"], live: ["LIVE FEED", "real"] }[S.src];
     badge.textContent = m[0] + (S.replay ? " · REPLAY" : ""); badge.className = "lab-badge " + m[1];
     const note = $("srcnote");
     if (!note) return;
-    note.textContent = S.src === "sim" ? "Simulated gold: realistic sessions, news-like spikes, wicks and weekend gaps. It is NOT the market, so setups found here prove nothing about real gold."
+    note.textContent = S.src === "real" ? S.realNote || `Real candles from ${REAL.label}. It follows spot gold closely but is not identical to XM XAUUSD: expect a few dollars of difference, so use it to read structure, not exact entry prices. Weekend candles exist because the token trades 24/7.`
+      : S.src === "sim" ? "Simulated gold: realistic sessions, news-like spikes, wicks and weekend gaps. It is NOT the market, so setups found here prove nothing about real gold."
       : S.src === "csv" ? (S.csvInfo ? `${S.csvInfo.n.toLocaleString()} candles (${S.csvInfo.baseSec / 60}M) from ${fmtTime(S.csvInfo.from, prefs.tz)} to ${fmtTime(S.csvInfo.to, prefs.tz)} ${TZ_LABEL[prefs.tz]}. Skipped rows: ${S.csvInfo.skipped}, duplicates merged: ${S.csvInfo.dup}.` : "Load an MT5 export to study real gold candles and replay them.")
       : "Live mode builds candles from the ticks your proxy sends. Nothing from the simulation or a file is mixed in.";
   }
@@ -210,6 +227,29 @@ export async function mount(root) {
     announceBox.textContent = e.type === "setup" ? `New ${e.grade} ${e.dir === 1 ? "long" : "short"} idea, entry ${e.entry.toFixed(2)}` : e.type === "liq_swept" ? `${KIND_LABEL[e.kind]} liquidity swept` : `${e.type === "bos" ? "BOS" : "CHoCH"} ${e.dir === 1 ? "bullish" : "bearish"}`;
   }
 
+  // real gold (free, no key) ----------------------------------------
+  async function startReal(fallbackToSim = false) {
+    stopFeeds(); S.src = "real"; S.mode = "live"; srcSel.value = "real"; S.realNote = ""; S.csvInfo = null;
+    const token = S.realTok = (S.realTok || 0) + 1, interval = prefs.hist === "1m" ? "1m" : "5m";
+    simBox.hidden = true; csvBox.hidden = true; liveBox.hidden = true; realBox.hidden = false;
+    pipe = createPipeline({ cfg: engCfg(), tf: Math.max(prefs.tf, interval === "1m" ? 60 : 300), baseSec: interval === "1m" ? 60 : 300 }); pipe.load([], pipe.baseSec);
+    setBadge(); setConn("warn", "Loading real data"); fullRefresh(false);
+    try {
+      const r = await fetchHistory({ interval, bars: interval === "1m" ? 10000 : 8600, onProgress: (a, b) => setConn("warn", `Loading real data ${a}/${b}`) });
+      if (S.dead || token !== S.realTok) return;
+      const tf = Math.max(prefs.tf, r.baseSec);
+      pipe = createPipeline({ cfg: engCfg(), tf, baseSec: r.baseSec }); pipe.load(r.candles, r.baseSec); pipe.seedForming(r.forming); prefs.tf = tf;
+      setBadge(); fullRefresh(false); setConn("warn", "History loaded, connecting live");
+      S.live = new LiveFeed({ url: REAL.ws, parse: parseTrade, staleMs: REAL.staleMs, backoff: CFG.data.live.reconnectMs, onTick: (t, p) => applyRes(pipe.tick(t, p)), onStatus: (k, m) => setConn(k === "live" ? "on" : k === "connecting" ? "warn" : "off", k === "live" ? "Live (real)" : m) });
+      S.live.start();
+    } catch (e) {
+      if (S.dead || token !== S.realTok) return;
+      const why = String(e.message || e);
+      if (fallbackToSim) { toast("Real data nahi mila (" + why + "). SIMULATION chal raha hai, badge dekho.", "bad"); startSim(false); S.realNote = ""; setConn("warn", "Real data unavailable: simulation running"); return; }
+      S.realNote = "Real data load nahi hua: " + why + ". Ye network ya region ka block ho sakta hai. Dusra network try karo, ya MT5 CSV use karo. Chart me jo bhi dikh raha hai wo real nahi hai.";
+      setBadge(); setConn("off", "Real data unavailable");
+    }
+  }
   // simulation ------------------------------------------------------
   function startSim(reseed) {
     stopFeeds(); S.src = "sim"; S.mode = "live"; srcSel.value = "sim";
@@ -218,7 +258,7 @@ export async function mount(root) {
     S.sim = createSim({ seed, startPrice: CFG.data.simStartPrice, ticksPerMin: CFG.data.ticksPerMinute, startT: now - days * 86400 });
     const hist = S.sim.history(now).slice(-CFG.data.simHistoryCandles);
     pipe.load(hist, 60); S.queue = []; S.budget = 0;
-    simBox.hidden = false; csvBox.hidden = true; liveBox.hidden = true; S.csvInfo = null;
+    simBox.hidden = false; csvBox.hidden = true; liveBox.hidden = true; realBox.hidden = true; S.csvInfo = null;
     setBadge(); setConn("on", "Simulation running"); fullRefresh(false);
     S.simTimer = setInterval(simTick, 100);
   }
@@ -243,7 +283,7 @@ export async function mount(root) {
     pipe = createPipeline({ cfg: engCfg(), tf, baseSec: r.baseSec });
     pipe.load(r.candles, r.baseSec); prefs.tf = tf;
     S.csvData = r; S.csvInfo = { n: r.candles.length, baseSec: r.baseSec, from: r.candles[0].t, to: r.candles[r.candles.length - 1].t, skipped: r.skipped, dup: r.duplicates };
-    simBox.hidden = true; csvBox.hidden = false; liveBox.hidden = true;
+    simBox.hidden = true; csvBox.hidden = false; liveBox.hidden = true; realBox.hidden = true;
     setBadge(); setConn("on", "File loaded"); fullRefresh(false);
   }
   async function loadCsv(file) {
@@ -257,16 +297,17 @@ export async function mount(root) {
     stopFeeds(); S.src = "live"; S.mode = "live";
     pipe = createPipeline({ cfg: engCfg(), tf: prefs.tf, baseSec: 60 }); pipe.load([], 60);
     S.live = new LiveFeed({ url, backoff: CFG.data.live.reconnectMs, onTick: (t, p) => applyRes(pipe.tick(t, p)), onStatus: (k, m) => setConn(k === "live" ? "on" : k === "connecting" ? "warn" : "off", m) });
-    simBox.hidden = true; csvBox.hidden = true; liveBox.hidden = false; setBadge(); fullRefresh(false); S.live.start();
+    simBox.hidden = true; csvBox.hidden = true; liveBox.hidden = false; realBox.hidden = true; setBadge(); fullRefresh(false); S.live.start();
   }
   function switchSource(v) {
-    if (v === "sim") startSim(false);
+    if (v === "real") startReal();
+    else if (v === "sim") startSim(false);
     else if (v === "csv") {
       if (S.csvData) { applyCsv(S.csvData); return; }
-      stopFeeds(); S.src = "csv"; S.mode = "static"; simBox.hidden = true; csvBox.hidden = false; liveBox.hidden = true;
+      stopFeeds(); S.src = "csv"; S.mode = "static"; simBox.hidden = true; csvBox.hidden = false; liveBox.hidden = true; realBox.hidden = true;
       pipe = createPipeline({ cfg: engCfg(), tf: prefs.tf, baseSec: 60 }); pipe.load([], 60); setBadge(); setConn("off", "Waiting for a file"); fullRefresh(false);
     }
-    else { stopFeeds(); S.src = "live"; simBox.hidden = true; csvBox.hidden = true; liveBox.hidden = false; pipe = createPipeline({ cfg: engCfg(), tf: prefs.tf, baseSec: 60 }); pipe.load([], 60); setBadge(); setConn("off", "Live feed not connected"); fullRefresh(false); }
+    else { stopFeeds(); S.src = "live"; simBox.hidden = true; csvBox.hidden = true; liveBox.hidden = false; realBox.hidden = true; pipe = createPipeline({ cfg: engCfg(), tf: prefs.tf, baseSec: 60 }); pipe.load([], 60); setBadge(); setConn("off", "Live feed not connected"); fullRefresh(false); }
   }
 
   // replay ----------------------------------------------------------
@@ -283,7 +324,7 @@ export async function mount(root) {
   function replayExit() {
     const r = S.replay; if (!r) return; clearInterval(r.timer); S.replay = null; rpBox.hidden = true; replayBtn.textContent = "Replay mode";
     pipe.reveal(pipe.base.length); pipe.putBuilder(r.tb); setBadge(); fullRefresh(false);
-    if (S.src === "sim") { setConn("on", "Simulation running"); S.simTimer = setInterval(simTick, 100); } else setConn("on", "File loaded");
+    if (S.src === "real") startReal(); else if (S.src === "sim") { setConn("on", "Simulation running"); S.simTimer = setInterval(simTick, 100); } else setConn("on", "File loaded");
   }
   function replayInfo() { const r = S.replay; if (!r) return; rpInfo.textContent = `Candle ${r.pos.toLocaleString()} of ${r.all.length.toLocaleString()} (${pipe.baseSec / 60}M)  ·  ${fmtTime(r.all[Math.max(0, r.pos - 1)].t, prefs.tz)} ${TZ_LABEL[prefs.tz]}`; rpPos.value = r.pos; }
   function replayFeed(n) {
@@ -337,12 +378,13 @@ export async function mount(root) {
       ...row("Dropped bad/dup candles", String(s.stats.dropped + s.stats.invalid))
     ];
     live.append(...kids);
+    clear(explainBox); for (const r of explain(eng)) explainBox.append(h("dt", {}, r.k), h("dd", { class: r.cls }, r.v));
     // journal stats header for the current view
     renderStats();
   }
 
   // ---------------------------------------------------------------- journal
-  const srcName = () => ({ sim: "SIM", csv: "FILE", live: "LIVE" }[S.src]);
+  const srcName = () => ({ real: "REAL", sim: "SIM", csv: "FILE", live: "LIVE" }[S.src]);
   function syncJournal(rebuilt) {
     const eng = pipe.engine, src = srcName(), ps = psig(); let changed = false;
     for (const st of eng.setups) {
@@ -391,15 +433,36 @@ export async function mount(root) {
   }
   function clearJournal() { confirmBox("Clear the setup journal?", "This removes every logged setup from this browser. It cannot be undone.", "Clear", () => { journal.clear(); persistJournal(); renderJournal(); }); }
 
+  // ---------------------------------------------------------------- chart size, key-levels mode
+  function applyMode() {
+    const simple = prefs.mode === "simple";
+    modeBtn.textContent = simple ? "View: Key levels" : "View: Everything"; modeBtn.classList.toggle("on", simple); modeBtn.title = simple ? "Only the important levels and zones near price. Click for everything." : "Everything the engine detects. Click for key levels only.";
+    view.classList.toggle("nopanel", !prefs.panel); panelBtn.classList.toggle("on", prefs.panel); panelBtn.setAttribute("aria-pressed", String(prefs.panel));
+    howto.hidden = !simple;
+    howto.innerHTML = "<b>Kaise padhein:</b> <span class='h-bos'>BOS</span> = trend continue &nbsp;·&nbsp; <span class='h-choch'>CHoCH</span> = trend badal sakta hai &nbsp;·&nbsp; <span class='h-fvg'>Buy/Sell zone</span> = price wapas aa sakta hai &nbsp;·&nbsp; <span class='h-liq'>✕ swept</span> = stop-hunt ho chuka &nbsp;·&nbsp; <span class='h-gold'>Gold box</span> = trade idea (Entry / SL / TP)";
+    chart.markDirty();
+  }
+  function toggleFull(force) {
+    const on = force != null ? force : !view.classList.contains("full");
+    // an animated ancestor (transform) would turn position:fixed into position:absolute, so it is neutralised while in full screen
+    if (on) { for (let a = view.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).transform !== "none") { S.unx = S.unx || []; S.unx.push([a, a.style.transform, a.style.animation]); a.style.transform = "none"; a.style.animation = "none"; } }
+    else if (S.unx) { for (const [a, t, an] of S.unx) { a.style.transform = t; a.style.animation = an; } S.unx = null; }
+    view.classList.toggle("full", on); document.body.classList.toggle("lab-lock", on); fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    setTimeout(() => { chart.markDirty(); window.dispatchEvent(new Event("resize")); }, 60);
+  }
+  const onKey = e => { if (e.key === "Escape" && view.classList.contains("full")) toggleFull(false); };
+  document.addEventListener("keydown", onKey);
+
   // ---------------------------------------------------------------- go
-  markTF(); setBadge();
-  startSim(false);
+  markTF(); setBadge(); applyMode();
+  startReal(true);
   window.__labDebug = { pipe: () => pipe, chart, S, journal };
 
   return {
     destroy() {
       S.dead = true; stopFeeds(); persistJournal();
       try { chart.destroy(); } catch (e) { /* ignore */ }
+      document.removeEventListener("keydown", onKey); if (view.classList.contains("full")) toggleFull(false); document.body.classList.remove("lab-lock");
       delete window.__labDebug; view.remove();
     }
   };

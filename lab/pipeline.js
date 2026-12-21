@@ -25,7 +25,7 @@ export function createPipeline({ cfg: cfg0, tf = 300, baseSec = 60 } = {}) {
     return { t: bk, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v };
   }
   return {
-    load(candles, baseSeconds) { base = candles.slice(); bSec = baseSeconds || 60; tb = new TickBuilder(60); rebuild(); },
+    load(candles, baseSeconds) { base = candles.slice(); bSec = baseSeconds || 60; tb = new TickBuilder(bSec); rebuild(); },
     setCfg(c) { cfg = c; rebuild(); },
     setTF(sec) { if (sec < bSec) return false; curTF = sec; rebuild(); return true; },
     // replay: rebuild with only the first n base candles (the rest stays in `base` for stepping)
@@ -34,9 +34,10 @@ export function createPipeline({ cfg: cfg0, tf = 300, baseSec = 60 } = {}) {
     // replay: feed the next candle of an external array without storing it twice
     feedExternal(c) { const r = ingest(c, true); r.forming = r.forming ? { ...r.forming } : null; return r; },
     // replay support: park the live 1 minute builder while old candles are replayed, give it back afterwards
-    takeBuilder() { const t = tb; tb = new TickBuilder(60); return t; },
+    takeBuilder() { const t = tb; tb = new TickBuilder(bSec); return t; },
+    seedForming(c) { if (c) tb.seed(c); },
     putBuilder(t) { if (t) tb = t; },
-    resetEmpty() { base = []; tb = new TickBuilder(60); rebuild(); },
+    resetEmpty() { base = []; tb = new TickBuilder(bSec); rebuild(); },
     tick(t, p) {
       const closed = tb.push(t, p), out = { closed: [], events: [], forming: null };
       let last = null;

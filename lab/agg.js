@@ -3,6 +3,8 @@
 
 export class TickBuilder {
   constructor(sec = 60) { this.sec = sec; this.cur = null; this.stats = { late: 0, dup: 0, bad: 0 }; this.lastTick = null; }
+  // start from an already forming candle (fetched from the history server) so the first live candle has the right open / high / low
+  seed(c) { this.cur = { t: c.t, o: c.o, h: c.h, l: c.l, c: c.c, v: 1 }; }
   // returns the list of candles that just CLOSED. this.cur is the forming candle.
   push(t, p) {
     const out = [];

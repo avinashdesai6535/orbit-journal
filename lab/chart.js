@@ -13,7 +13,8 @@ export function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgb
 
 const bar = c => ({ time: c.t, open: c.o, high: c.h, low: c.l, close: c.c });
 
-export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCrosshair }) {
+const SIMPLE_KINDS_SET = new Set(["PDH", "PDL", "PWH", "PWL"]);
+export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCrosshair, getMode = () => "full" }) {
   const th = { v: THEMES.dark, name: "dark" };
   const chart = lib.createChart(host, {
     autoSize: true,
@@ -78,7 +79,8 @@ export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCross
     ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.clip();
     const bs = ts.options().barSpacing, lo = vr.from - 3, hi = vr.to + 3, n = eng.length;
     const X = i => ts.logicalToCoordinate(i), Y = p => series.priceToCoordinate(p);
-    const half = Math.max(1, bs / 2);
+    const half = Math.max(1, bs / 2), simple = getMode() === "simple";
+    const lastPx = eng.candles[n - 1].c;
     const vis = (a, b) => (b == null ? Infinity : b) >= lo && a <= hi;
 
     // ---- Premium / Discount (current dealing range from the last swing high and swing low)
@@ -94,14 +96,16 @@ export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCross
     }
     // ---- Liquidity
     if (L.liq.on) {
+      const keep = simple ? simpleLiq(eng, lastPx, n) : null;
       for (const lv of eng.liqs) {
         if (lv.state === "expired" || !vis(lv.idx, lv.endIdx)) continue;
+        if (keep && !keep.has(lv.id)) continue;
         const y = Y(lv.price); if (y == null) continue;
         const x0 = Math.max(-2, X(lv.idx) ?? -2), end = lv.endIdx != null, x1 = end ? (X(lv.endIdx) ?? W) : W;
         if (end && lv.state === "taken") { line(x0, y, x1, rgba(L.liq.color, .25), { dash: [2, 4] }); continue; }
         const col = rgba(L.liq.color, end ? .55 : .95);
         line(x0, y, x1, col, { dash: end ? [4, 4] : [7, 4], width: end ? 1 : 1.2 });
-        const lab = KIND_LABEL[lv.kind] || lv.kind;
+        const lab = (KIND_LABEL[lv.kind] || lv.kind) + (simple ? " " + lv.price.toFixed(2) : "");
         if (end) { text("✕ " + lab + " swept", x1 + 4, y - 7, col, { size: 9 }); }
         else text(lab, W - 6, y - 7, col, { align: "right", size: 9 });
       }
@@ -109,6 +113,16 @@ export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCross
     // ---- FVG and Order Blocks
     const zones = (arr, key, nm, maxLive) => {
       if (!L[key].on) return;
+      if (simple) {                      // key view: only the few unmitigated zones closest to price
+        const near = arr.filter(f => f.endIdx == null && f.status !== "expired").sort((a, b) => Math.abs((a.top + a.bot) / 2 - lastPx) - Math.abs((b.top + b.bot) / 2 - lastPx)).slice(0, key === "fvg" ? 3 : 2);
+        for (const f of near) {
+          const x0 = X(f.idx - 1), yt = Y(f.top), yb = Y(f.bot); if (x0 == null || yt == null || yb == null) continue;
+          const col = L[key].color;
+          box(x0 - half, W, yt, yb, rgba(col, .16), rgba(col, .6));
+          text((f.dir === 1 ? "Buy zone " : "Sell zone ") + nm + " " + f.bot.toFixed(2) + "-" + f.top.toFixed(2), Math.max(x0 - half + 3, 4), Math.min(yt, yb) + 8, rgba(col, 1), { size: 9, bold: true });
+        }
+        return;
+      }
       // paint the newest unmitigated zones plus a few faded recent ones; older zones stay in the engine log
       let live = 0, faded = 0;
       for (let q = arr.length - 1; q >= 0 && (live < maxLive || faded < CFG.draw.maxFaded); q--) {
@@ -125,30 +139,31 @@ export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCross
     };
     zones(eng.fvgs, "fvg", "FVG", CFG.draw.maxFvg); zones(eng.obs, "ob", "OB", CFG.draw.maxOb);
     // ---- Displacement
-    if (L.disp.on) for (const d of ix.disp) {
+    if (L.disp.on && !simple) for (const d of ix.disp) {
       if (!vis(d.idx, d.endIdx)) continue;
       const a = X(d.idx), b = X(d.endIdx); if (a == null || b == null) continue;
       ctx.fillStyle = rgba(L.disp.color, .13); ctx.fillRect(a - half, 0, b - a + 2 * half, H);
       if (bs >= 3) text("D", (a + b) / 2, d.dir === 1 ? H - 10 : 10, rgba(L.disp.color, 1), { align: "center", size: 9, bold: true });
     }
     // ---- BOS / CHoCH
-    for (const b of ix.brk) {
+    for (const b of (simple ? ix.brk.slice(-4) : ix.brk)) {
       const key = b.type === "bos" ? "bos" : "choch";
       if (!L[key].on || !vis(b.fromIdx, b.idx)) continue;
       const x0 = X(b.fromIdx), x1 = X(b.idx), y = Y(b.level); if (x0 == null || x1 == null || y == null) continue;
       const col = L[key].color;
       line(x0, y, x1, col, { dash: b.type === "choch" ? [6, 3] : null, width: 1.3 });
-      text(b.type === "bos" ? "BOS" : "CHoCH", (x0 + x1) / 2, b.dir === 1 ? y - 7 : y + 8, col, { align: "center", size: 10, bold: true });
+      text(b.type === "bos" ? (simple ? (b.dir === 1 ? "BOS ▲" : "BOS ▼") : "BOS") : (simple ? (b.dir === 1 ? "CHoCH ▲" : "CHoCH ▼") : "CHoCH"), (x0 + x1) / 2, b.dir === 1 ? y - 7 : y + 8, col, { align: "center", size: 10, bold: true });
     }
     // ---- Swings
-    if (L.swings.on && bs >= 3.5) for (const s of ix.swing) {
+    if (L.swings.on && bs >= 3.5) for (const s of (simple ? ix.swing.slice(-8) : ix.swing)) {
       if (s.idx < lo || s.idx > hi) continue;
       const x = X(s.idx), y = Y(s.price); if (x == null || y == null) continue;
       text(s.kind, x, s.side === "high" ? y - 9 : y + 10, L.swings.color, { align: "center", size: 9 });
     }
     // ---- Trade ideas
     if (L.setups.on) {
-      for (const s of eng.setups.slice(-CFG.draw.maxSetups)) {
+      const list = simple ? eng.setups.filter(q => q.status === "pending" || q.status === "triggered").slice(-1) : eng.setups.slice(-CFG.draw.maxSetups);
+      for (const s of list) {
         if (!vis(s.idx, s.endIdx)) continue;
         const x0 = X(s.idx), x1 = s.endIdx != null ? (X(s.endIdx) ?? W) : W;
         const ye = Y(s.entry), ys = Y(s.sl), y1 = Y(s.tp1), y2 = Y(s.tp2), yzt = Y(s.zoneTop), yzb = Y(s.zoneBot);
@@ -171,10 +186,25 @@ export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCross
     // remember what we drew with, so the loop can redraw when the price scale is dragged
     sig = signature();
   }
+  // key-levels view: previous day/week high-low, the latest session high-low of each kind, the nearest equal high / low, and recent sweeps of the big ones
+  function simpleLiq(eng, px, n) {
+    const keep = new Set(), latest = {}, eqUp = [], eqDn = [], swept = [];
+    for (const lv of eng.liqs) {
+      if (lv.state === "expired") continue;
+      if (SIMPLE_KINDS_SET.has(lv.kind)) { if (lv.endIdx != null) { if (lv.endIdx >= n - 60) swept.push(lv); } else if (!latest[lv.kind] || lv.idx > latest[lv.kind].idx) latest[lv.kind] = lv; continue; }
+      if (lv.kind === "EQH" || lv.kind === "EQL") { if (lv.endIdx == null) (lv.price >= px ? eqUp : eqDn).push(lv); continue; }
+      if (!latest[lv.kind] || lv.idx > latest[lv.kind].idx) latest[lv.kind] = lv;
+    }
+    for (const lv of Object.values(latest)) keep.add(lv.id);
+    swept.sort((a, b) => b.endIdx - a.endIdx); for (const lv of swept.slice(0, 3)) keep.add(lv.id);
+    eqUp.sort((a, b) => a.price - b.price); eqDn.sort((a, b) => b.price - a.price);
+    if (eqUp[0]) keep.add(eqUp[0].id); if (eqDn[0]) keep.add(eqDn[0].id);
+    return keep;
+  }
   function signature() {
     const ts = chart.timeScale(), vr = ts.getVisibleLogicalRange(); if (!vr) return "";
     const a = series.priceToCoordinate(1000), b = series.priceToCoordinate(5000);
-    return [vr.from.toFixed(2), vr.to.toFixed(2), a && a.toFixed(1), b && b.toFixed(1), host.clientWidth, host.clientHeight, ts.options().barSpacing.toFixed(2)].join("|");
+    return [vr.from.toFixed(2), vr.to.toFixed(2), a && a.toFixed(1), b && b.toFixed(1), host.clientWidth, host.clientHeight, ts.options().barSpacing.toFixed(2), getMode()].join("|");
   }
   function loop() { if (dead) return; if (dirty || signature() !== sig) draw(); raf = requestAnimationFrame(loop); }
   raf = requestAnimationFrame(loop);
