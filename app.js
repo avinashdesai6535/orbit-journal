@@ -10,11 +10,12 @@ import { reportsView } from "./v-reports.js";
 import { goalsView } from "./v-goals.js";
 import { mentorView } from "./v-mentor.js";
 import { view as settingsView } from "./v-settings.js";
+import { labView } from "./v-lab.js";
 
 const ALIAS = { risk: "pretrade" };
-const ROUTES = { dashboard: dashView, journal: journalView, review: reviewView, import: importView, pretrade: riskView, analytics: analyticsView, reports: reportsView, goals: goalsView, mentor: mentorView, research: researchView, backtests: backtestView, setups: setupsView, daily: dailyView, news: newsView, settings: settingsView };
+const ROUTES = { dashboard: dashView, journal: journalView, review: reviewView, import: importView, pretrade: riskView, analytics: analyticsView, reports: reportsView, goals: goalsView, mentor: mentorView, research: researchView, backtests: backtestView, setups: setupsView, daily: dailyView, news: newsView, settings: settingsView, lab: labView };
 let route = "dashboard", pending = false, timer10 = null, lastRoute = null, lastReady = false;
-const STATIC = new Set(["settings", "import"]);
+const STATIC = new Set(["settings", "import", "lab"]);
 
 function setSync(kind, text) { for (const [a, b] of [["#sync", "#sync-t"], ["#sync2", "#sync-t2"]]) { const s = $(a); if (s) { s.className = "sync " + kind; $(b).textContent = text; } } }
 function banners() {
@@ -31,6 +32,7 @@ function actions() {
 function render() {
   pending = false;
   const v = ROUTES[route] || dashView;
+  if (lastRoute && lastRoute !== route) { const pv = ROUTES[lastRoute]; if (pv && pv.leave) pv.leave(); }
   lastRoute = route; lastReady = S.db ? !!(S.loaded.trades && S.settingsLoaded) : true;
   destroyCharts();
   const root = $("#view"), y = window.scrollY;
