@@ -18,7 +18,7 @@
 .lab-main { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
 .lab-chartwrap { position: relative; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: var(--lb-bg); box-shadow: var(--sh); min-width: 0; }
 .lab[data-theme="light"] .lab-chartwrap { border-color: #cfd8e3; }
-.lab-chart { position: relative; height: clamp(520px, calc(100vh - 250px), 1100px); width: 100%; }
+.lab-chart { position: relative; height: clamp(360px, calc(100vh - 300px), 1100px); width: 100%; }
 .lab-cbody { position: relative; }
 .lab-overlay { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 3; }
 .lab-legend { position: absolute; left: 10px; top: 8px; z-index: 5; font: 600 11.5px var(--mono); color: var(--muted); pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); min-height: 16px; }
@@ -79,4 +79,4 @@ body.lab-lock { overflow: hidden; }
 .lab.full .lab-chartwrap { position: fixed; inset: 0; z-index: 2000; border-radius: 0; display: flex; flex-direction: column; border: 0; }
 .lab.full .lab-cbody { flex: 1; min-height: 0; } .lab.full .lab-chart { height: 100%; }
 .lab.full .lab-howto { display: block; }
-@media (max-width: 700px) { .lab-chart { height: clamp(420px, calc(100vh - 230px), 760px); } .lab-ctool { gap: 6px; padding: 6px 8px; } .lab-ctool .chip { padding: 3px 9px; font-size: 12px; } }
+@media (max-width: 700px) { .lab-chart { height: clamp(360px, calc(100vh - 280px), 760px); } .lab-ctool { gap: 6px; padding: 6px 8px; } .lab-ctool .chip { padding: 3px 9px; font-size: 12px; } }

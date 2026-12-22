@@ -213,8 +213,11 @@ export function createLabChart(host, { lib, getEngine, getLayers, getTz, onCross
     chart, series,
     setData(candles) { series.setData(candles.map(bar)); dirty = true; },
     update(c) { series.update(bar(c)); dirty = true; },
-    fit() { chart.timeScale().fitContent(); dirty = true; },
-    showLast(n = 120) { const len = getEngine() ? getEngine().length : 0; chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - n), to: len + 8 }); dirty = true; },
+    fit() { chart.timeScale().fitContent(); series.priceScale().applyOptions({ autoScale: true }); dirty = true; },
+    // free move: price axis stops auto-fitting, so the chart can be dragged up and down as well as left and right
+    setAutoPrice(on) { series.priceScale().applyOptions({ autoScale: !!on }); dirty = true; },
+    isAutoPrice() { return series.priceScale().options().autoScale; },
+    showLast(n = 120) { series.priceScale().applyOptions({ autoScale: true }); const len = getEngine() ? getEngine().length : 0; chart.timeScale().setVisibleLogicalRange({ from: Math.max(0, len - n), to: len + 8 }); dirty = true; },
     markDirty() { dirty = true; },
     setTheme(name) {
       th.v = THEMES[name] || THEMES.dark; th.name = name; const t = th.v;

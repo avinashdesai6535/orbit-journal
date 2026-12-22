@@ -60,10 +60,12 @@ export async function mount(root) {
     h("option", { value: "IST" }, "IST"), h("option", { value: "UTC" }, "UTC"), h("option", { value: "BROKER" }, "Broker"));
   tzSel.value = prefs.tz;
   const themeBtn = h("button", { type: "button", class: "btn sm", onclick: () => { prefs.theme = prefs.theme === "dark" ? "light" : "dark"; applyTheme(); savePrefs(); } }, "Theme");
-  const fitBtn = h("button", { type: "button", class: "btn sm", onclick: () => chart.showLast(120) }, "Last 120");
-  const fitAll = h("button", { type: "button", class: "btn sm", onclick: () => chart.fit() }, "Fit all");
+  const fitBtn = h("button", { type: "button", class: "btn sm", onclick: () => { chart.showLast(120); resetFree(); } }, "Last 120");
+  const fitAll = h("button", { type: "button", class: "btn sm", onclick: () => { chart.fit(); resetFree(); } }, "Fit all");
 
   const modeBtn = h("button", { type: "button", class: "chip", onclick: () => { prefs.mode = prefs.mode === "simple" ? "full" : "simple"; applyMode(); savePrefs(); } }, "");
+  const freeBtn = h("button", { type: "button", class: "chip", title: "Price auto-fit ON: chart moves left/right only. Free move: drag in any direction. Double-click the price axis to go back to auto.", onclick: () => { const auto = chart.isAutoPrice(); chart.setAutoPrice(!auto); freeBtn.textContent = auto ? "Move: Free" : "Move: Auto"; freeBtn.classList.toggle("on", auto); } }, "Move: Auto");
+  const resetFree = () => { freeBtn.textContent = "Move: Auto"; freeBtn.classList.remove("on"); };
   const fullBtn = h("button", { type: "button", class: "chip", onclick: () => toggleFull() }, "Full screen");
   const panelBtn = h("button", { type: "button", class: "chip", onclick: () => { prefs.panel = !prefs.panel; applyMode(); savePrefs(); } }, "Panel");
   const howto = h("div", { class: "lab-howto" }, "");
@@ -71,7 +73,7 @@ export async function mount(root) {
   const chartHost = h("div", { class: "lab-chart", role: "img", "aria-label": "Live XAUUSD candlestick chart with automatically detected market structure. The same information is listed in the panel and journal as text." });
   const ctool = h("div", { class: "lab-ctool" },
     h("div", { class: "lab-grp", role: "group", "aria-label": "Timeframe" }, tfBtns), h("span", { class: "lab-sep" }),
-    modeBtn, fitBtn, fitAll, panelBtn, fullBtn);
+    modeBtn, fitBtn, fitAll, freeBtn, panelBtn, fullBtn);
   const chartWrap = h("div", { class: "lab-chartwrap" }, ctool, h("div", { class: "lab-cbody" }, legend, chartHost), howto);
   const live = mk("live", h("dl", { class: "lab-kv" }));
   const explainBox = h("dl", { class: "lab-kv lab-ex" });
@@ -448,6 +450,13 @@ export async function mount(root) {
   function clearJournal() { confirmBox("Clear the setup journal?", "This removes every logged setup from this browser. It cannot be undone.", "Clear", () => { journal.clear(); persistJournal(); renderJournal(); }); }
 
   // ---------------------------------------------------------------- chart size, key-levels mode
+  // make the chart end exactly at the bottom of the screen (time axis visible without scrolling), whatever the laptop size
+  function fitHeight() {
+    if (view.classList.contains("full")) { chartHost.style.height = ""; return; }
+    const top = chartHost.getBoundingClientRect().top, room = window.innerHeight - top - 44;   // 44 = key-levels legend line below the chart
+    if (top > 0 && top < window.innerHeight - 200) chartHost.style.height = Math.max(300, Math.min(1100, Math.round(room))) + "px";
+  }
+  const onResize = () => fitHeight(); window.addEventListener("resize", onResize);
   function applyMode() {
     const simple = prefs.mode === "simple";
     modeBtn.textContent = simple ? "View: Key levels" : "View: Everything"; modeBtn.classList.toggle("on", simple); modeBtn.title = simple ? "Only the important levels and zones near price. Click for everything." : "Everything the engine detects. Click for key levels only.";
@@ -461,14 +470,14 @@ export async function mount(root) {
     // an animated ancestor (transform) would turn position:fixed into position:absolute, so it is neutralised while in full screen
     if (on) { for (let a = view.parentElement; a && a !== document.body; a = a.parentElement) if (getComputedStyle(a).transform !== "none") { S.unx = S.unx || []; S.unx.push([a, a.style.transform, a.style.animation]); a.style.transform = "none"; a.style.animation = "none"; } }
     else if (S.unx) { for (const [a, t, an] of S.unx) { a.style.transform = t; a.style.animation = an; } S.unx = null; }
-    view.classList.toggle("full", on); document.body.classList.toggle("lab-lock", on); fullBtn.textContent = on ? "Exit full screen" : "Full screen";
+    view.classList.toggle("full", on); fitHeight(); document.body.classList.toggle("lab-lock", on); fullBtn.textContent = on ? "Exit full screen" : "Full screen";
     setTimeout(() => { chart.markDirty(); window.dispatchEvent(new Event("resize")); }, 60);
   }
   const onKey = e => { if (e.key === "Escape" && view.classList.contains("full")) toggleFull(false); };
   document.addEventListener("keydown", onKey);
 
   // ---------------------------------------------------------------- go
-  markTF(); setBadge(); applyMode(); showOff();
+  markTF(); setBadge(); applyMode(); showOff(); setTimeout(fitHeight, 50); setTimeout(fitHeight, 600);
   startReal(true);
   window.__labDebug = { pipe: () => pipe, chart, S, journal };
 
@@ -476,7 +485,7 @@ export async function mount(root) {
     destroy() {
       S.dead = true; stopFeeds(); persistJournal();
       try { chart.destroy(); } catch (e) { /* ignore */ }
-      document.removeEventListener("keydown", onKey); if (view.classList.contains("full")) toggleFull(false); document.body.classList.remove("lab-lock");
+      document.removeEventListener("keydown", onKey); window.removeEventListener("resize", onResize); if (view.classList.contains("full")) toggleFull(false); document.body.classList.remove("lab-lock");
       delete window.__labDebug; view.remove();
     }
   };
