@@ -33,9 +33,9 @@ function loadAssets() {
 
 export async function mount(root) {
   const lib = await loadAssets();
-  const prefs = Object.assign({ tz: CFG.tz, theme: CFG.theme, tf: 300, speed: 5, params: { swingLen: CFG.swingLen, dispAtr: CFG.disp.atrMult, fvgMin: CFG.fvg.minAtr, entryAt: CFG.setup.entryAt, minRr: CFG.setup.minRr }, liveUrl: "", layers: {}, mode: "simple", hist: "5m", panel: true }, store.get(PREF_KEY, {}));
+  const prefs = Object.assign({ tz: CFG.tz, theme: CFG.theme, tf: 300, speed: 5, params: { swingLen: CFG.swingLen, dispAtr: CFG.disp.atrMult, fvgMin: CFG.fvg.minAtr, entryAt: CFG.setup.entryAt, minRr: CFG.setup.minRr }, liveUrl: "", layers: {}, mode: "simple", hist: "5m", panel: true, off: 0 }, store.get(PREF_KEY, {}));
   const layers = {}; for (const [k, v] of Object.entries(CFG.layers)) layers[k] = { label: v.label, on: prefs.layers[k] ? prefs.layers[k].on : v.on, color: prefs.layers[k] ? prefs.layers[k].color : v.color };
-  const savePrefs = () => store.set(PREF_KEY, { tz: prefs.tz, theme: prefs.theme, tf: prefs.tf, speed: prefs.speed, params: prefs.params, liveUrl: prefs.liveUrl, mode: prefs.mode, hist: prefs.hist, panel: prefs.panel, layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, { on: v.on, color: v.color }])) });
+  const savePrefs = () => store.set(PREF_KEY, { tz: prefs.tz, theme: prefs.theme, tf: prefs.tf, speed: prefs.speed, params: prefs.params, liveUrl: prefs.liveUrl, mode: prefs.mode, hist: prefs.hist, panel: prefs.panel, off: prefs.off, layers: Object.fromEntries(Object.entries(layers).map(([k, v]) => [k, { on: v.on, color: v.color }])) });
 
   const engCfg = () => ({ swingLen: +prefs.params.swingLen, disp: { atrMult: +prefs.params.dispAtr }, fvg: { minAtr: +prefs.params.fvgMin }, setup: { entryAt: +prefs.params.entryAt, minRr: +prefs.params.minRr } });
   const psig = () => `sw${prefs.params.swingLen}|d${prefs.params.dispAtr}|f${prefs.params.fvgMin}|e${prefs.params.entryAt}|r${prefs.params.minRr}`;
@@ -106,8 +106,19 @@ export async function mount(root) {
   const histSel = h("select", { id: "lab-hist", "aria-label": "History length", onchange: () => { prefs.hist = histSel.value; savePrefs(); startReal(); } },
     h("option", { value: "5m" }, "5M candles, about 30 days (5M, 15M, 1H, 4H)"), h("option", { value: "1m" }, "1M candles, about 7 days (1M, 5M, 15M, 1H)"));
   histSel.value = prefs.hist;
+  const offIn = h("input", { type: "number", step: "0.01", id: "lab-off", "aria-label": "XM price now", placeholder: "XM price now, e.g. 3630.45", inputmode: "decimal" });
+  const offTxt = h("div", { class: "lab-hint", id: "lab-offtxt" }, "");
+  const showOff = () => { offTxt.textContent = prefs.off ? `Prices shifted by ${prefs.off > 0 ? "+" : ""}${prefs.off.toFixed(2)} so the chart matches XM. The gap changes over time, so re-match now and then.` : "No shift: prices are PAXG prices."; };
+  const matchXm = () => {
+    const xm = parseFloat(offIn.value); if (!Number.isFinite(xm) || xm < 100) { toast("XM ka abhi ka price daalo (jaise 3630.45)", "bad"); return; }
+    const raw = S.rawLast; if (!raw) { toast("Pehle real data load hone do", "bad"); return; }
+    prefs.off = +(xm - raw).toFixed(2); savePrefs(); showOff(); startReal();
+  };
   const realBox = h("div", { class: "lab-liveb", id: "lab-realctl" },
     h("div", { class: "field" }, h("label", { for: "lab-hist" }, "History"), histSel),
+    h("div", { class: "field" }, h("label", { for: "lab-off" }, "XM price match"), offIn),
+    h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } }, h("button", { type: "button", class: "btn sm", onclick: matchXm }, "Match to XM"), h("button", { type: "button", class: "btn sm", onclick: () => { prefs.off = 0; savePrefs(); showOff(); startReal(); } }, "Reset shift")),
+    offTxt,
     h("button", { type: "button", class: "btn sm gold", onclick: () => startReal() }, "Reload real data"));
   const csvIn = h("input", { type: "file", accept: ".csv,.txt,.tsv", class: "sr-only", id: "lab-file", onchange: () => { if (csvIn.files[0]) loadCsv(csvIn.files[0]); csvIn.value = ""; } });
   const simBox = h("div", { class: "lab-row", id: "lab-simctl" },
@@ -184,7 +195,7 @@ export async function mount(root) {
     conn.className = "lab-conn " + kind; conn.lastChild.textContent = text;
   }
   function setBadge() {
-    const m = { real: ["REAL · PAXG ≈ GOLD", "real"], sim: ["SIMULATION", "sim"], csv: ["YOUR MT5 FILE", "real"], live: ["LIVE FEED", "real"] }[S.src];
+    const m = { real: [prefs.off ? "REAL · PAXG shifted to XM" : "REAL · PAXG ≈ GOLD", "real"], sim: ["SIMULATION", "sim"], csv: ["YOUR MT5 FILE", "real"], live: ["LIVE FEED", "real"] }[S.src];
     badge.textContent = m[0] + (S.replay ? " · REPLAY" : ""); badge.className = "lab-badge " + m[1];
     const note = $("srcnote");
     if (!note) return;
@@ -237,10 +248,13 @@ export async function mount(root) {
     try {
       const r = await fetchHistory({ interval, bars: interval === "1m" ? 10000 : 8600, onProgress: (a, b) => setConn("warn", `Loading real data ${a}/${b}`) });
       if (S.dead || token !== S.realTok) return;
+      const off = prefs.off || 0, sh = c => off ? { ...c, o: c.o + off, h: c.h + off, l: c.l + off, c: c.c + off } : c;
+      S.rawLast = (r.forming || r.candles[r.candles.length - 1]).c;
+      if (off) { r.candles = r.candles.map(sh); if (r.forming) r.forming = sh(r.forming); }
       const tf = Math.max(prefs.tf, r.baseSec);
       pipe = createPipeline({ cfg: engCfg(), tf, baseSec: r.baseSec }); pipe.load(r.candles, r.baseSec); pipe.seedForming(r.forming); prefs.tf = tf;
       setBadge(); fullRefresh(false); setConn("warn", "History loaded, connecting live");
-      S.live = new LiveFeed({ url: REAL.ws, parse: parseTrade, staleMs: REAL.staleMs, backoff: CFG.data.live.reconnectMs, onTick: (t, p) => applyRes(pipe.tick(t, p)), onStatus: (k, m) => setConn(k === "live" ? "on" : k === "connecting" ? "warn" : "off", k === "live" ? "Live (real)" : m) });
+      S.live = new LiveFeed({ url: REAL.ws, parse: parseTrade, staleMs: REAL.staleMs, backoff: CFG.data.live.reconnectMs, onTick: (t, p) => { S.rawLast = p; applyRes(pipe.tick(t, p + (prefs.off || 0))); }, onStatus: (k, m) => setConn(k === "live" ? "on" : k === "connecting" ? "warn" : "off", k === "live" ? "Live (real)" : m) });
       S.live.start();
     } catch (e) {
       if (S.dead || token !== S.realTok) return;
@@ -454,7 +468,7 @@ export async function mount(root) {
   document.addEventListener("keydown", onKey);
 
   // ---------------------------------------------------------------- go
-  markTF(); setBadge(); applyMode();
+  markTF(); setBadge(); applyMode(); showOff();
   startReal(true);
   window.__labDebug = { pipe: () => pipe, chart, S, journal };
 
